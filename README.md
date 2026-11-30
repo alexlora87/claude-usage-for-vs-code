@@ -19,7 +19,7 @@ With `claudeUsage.extendedView` enabled:
 - Reads the credentials Claude Code already stores; there is no separate login.
 - A ring next to each percentage, or a progress bar if you prefer it, in three lengths (`claudeUsage.indicator`, `claudeUsage.barSize`).
 - Accounts billed by money (for example Enterprise) get their monthly credits and limit: `✦ Claude Usage · Credits $7.29 / $800.00 ◔ 1%`. The hover adds the amount remaining and the exact percentage. It only appears when the account has extra usage enabled with a limit.
-- The status bar turns yellow from 70 % and red from 90 % (the worst of the windows and the monthly spend). Both thresholds are settings.
+- Each window and the monthly spend get their own status bar item, so a narrow window never cuts the text. Each item turns yellow from 70 % and red from 90 %. Both thresholds are settings.
 - Hover for the exact local reset time of each window (24-hour format). At the current pace, the hover also says when a window would fill up before it resets, or else the percent it is on pace to end at when it resets (`on pace to end at ~55%`); for the monthly limit, when it would be reached.
 - A notification the first time a window reaches the warning or the critical threshold in each cycle (once, even with several VS Code windows open).
 - **Claude Usage: Show History** shows the last 7 days in panels: a bar per session with the most it reached, the current weekly cycle against an even pace with where it is on pace to end (a dropdown shows the earlier cycles, one at a time), and the monthly credits if your account has them. The charts are described for screen readers, and the bars at 90 % or more are striped, not only red. The readings are stored only on your computer (30 days).

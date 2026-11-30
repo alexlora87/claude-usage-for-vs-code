@@ -29,13 +29,9 @@ export function levelFor(percent: number, thresholds: Thresholds = DEFAULT_THRES
   return percent >= thresholds.warning ? 'warning' : 'ok';
 }
 
-/** Worst level across the available windows and the monthly spend. */
-export function worstLevel(usage: Usage, thresholds: Thresholds = DEFAULT_THRESHOLDS): Level {
-  if (usage.spend?.limitReached) {
-    return 'critical';
-  }
-  const percents = [usage.session, usage.weekly, usage.spend].flatMap((w) => (w ? [w.percent] : []));
-  return levelFor(Math.max(0, ...percents), thresholds);
+/** A reached spend limit is critical whatever its percent. */
+export function spendLevel(spend: Spend, thresholds: Thresholds = DEFAULT_THRESHOLDS): Level {
+  return spend.limitReached ? 'critical' : levelFor(spend.percent, thresholds);
 }
 
 /** `$7.29`; falls back to `7.29 XYZ` for codes Intl does not know. */
@@ -158,10 +154,15 @@ function errorText(kind: UsageErrorKind): string {
   return texts[kind];
 }
 
-export interface StatusView {
+/** One status bar item: VS Code caps each item's width, so every window gets its own. */
+export interface StatusItem {
   text: string;
-  tooltip?: string;
   level: Level;
+}
+
+export interface StatusView {
+  items: StatusItem[];
+  tooltip?: string;
 }
 
 export const PREFIX = '$(sparkle) Claude Usage';
@@ -210,42 +211,42 @@ export function buildView(state: ViewState, options: ViewOptions, icon: (percent
   const { extended } = options;
   if (!state.usage) {
     if (state.error) {
-      return { text: `${PREFIX}: ${errorText(state.error.kind)}`, tooltip: errorTooltip(state, now), level: 'ok' };
+      return { items: [{ text: `${PREFIX}: ${errorText(state.error.kind)}`, level: 'ok' }], tooltip: errorTooltip(state, now) };
     }
-    return { text: `${PREFIX}: ${t('loading…')}`, level: 'ok' };
+    return { items: [{ text: `${PREFIX}: ${t('loading…')}`, level: 'ok' }] };
   }
 
   const usage = visibleUsage(state.usage, options);
   const { session, weekly, spend } = usage;
-  const parts: string[] = [];
+  const { thresholds } = options;
+  const items: StatusItem[] = [];
   const resetsPrefix = extended ? `${t('Resets in')} ` : '';
   if (session) {
-    parts.push(formatWindow(session, {
-      label: extended ? t('Session (5hr)') : '5h',
-      icon: icon(session.percent),
-      resetsPrefix,
-      longWindow: false,
-    }, now));
+    items.push({
+      text: formatWindow(session, { label: extended ? t('Session (5hr)') : '5h', icon: icon(session.percent), resetsPrefix, longWindow: false }, now),
+      level: levelFor(session.percent, thresholds),
+    });
   }
   if (weekly) {
-    parts.push(formatWindow(weekly, {
-      label: extended ? t('Weekly (7 day)') : '7d',
-      icon: icon(weekly.percent),
-      resetsPrefix,
-      longWindow: true,
-    }, now));
+    items.push({
+      text: formatWindow(weekly, { label: extended ? t('Weekly (7 day)') : '7d', icon: icon(weekly.percent), resetsPrefix, longWindow: true }, now),
+      level: levelFor(weekly.percent, thresholds),
+    });
   }
-
   if (spend) {
-    parts.push(formatSpend(spend, extended, icon(spend.percent)));
+    items.push({ text: formatSpend(spend, extended, icon(spend.percent)), level: spendLevel(spend, thresholds) });
+  }
+  if (!items.length) {
+    items.push({ text: state.usage.spend ? t('spend hidden') : t('no data'), level: 'ok' });
   }
 
-  const body = parts.length ? parts.join(' | ') : state.usage.spend ? t('spend hidden') : t('no data');
+  // Each item stands alone in the bar, so each carries the stale mark.
+  const marked = items.map((item, i) => ({ ...item, text: `${i === 0 ? `${PREFIX} · ` : ''}${state.stale ? '~' : ''}${item.text}` }));
   const muted = options.mutedUntil !== undefined && options.mutedUntil > now ? t('Notifications muted until {0}', formatResetTime(new Date(options.mutedUntil), now)) : undefined;
   const tooltip = [formatTooltip(usage, now, options.forecasts), muted, state.stale ? errorTooltip(state, now) : undefined]
     .filter(Boolean)
     .join('\n\n') || undefined;
-  return { text: `${PREFIX} · ${state.stale ? '~' : ''}${body}`, tooltip, level: worstLevel(usage, options.thresholds) };
+  return { items: marked, tooltip };
 }
 
 function errorTooltip(state: ViewState, now: number): string | undefined {
