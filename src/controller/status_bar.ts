@@ -11,8 +11,8 @@ const BACKGROUNDS: Record<Level, vscode.ThemeColor | undefined> = {
   critical: new vscode.ThemeColor('statusBarItem.errorBackground'),
 };
 
-/** At most one item per segment: session, weekly and spend. */
-const MAX_ITEMS = 3;
+/** At most two items: the windows, and the spend. */
+const MAX_ITEMS = 2;
 
 export class StatusBar implements vscode.Disposable {
   // On the right, a higher priority sits further left, so the items keep their order.

@@ -210,14 +210,14 @@ describe('buildView', () => {
     expect(view.tooltip).toBe('Credentials not found  \nRetrying in 30s');
   });
 
-  it('colors each window by its own level', () => {
-    const view = buildView({ ...base, usage: { session: { percent: 95 }, weekly: { percent: 4 } } }, compact, icon, now);
+  it('colors the windows by the worst one and the spend by its own level', () => {
+    const view = buildView({ ...base, usage: { session: { percent: 4 }, weekly: { percent: 95 }, spend } }, compact, icon, now);
     expect(view.items.map((item) => item.level)).toEqual(['critical', 'ok']);
   });
 
-  it('puts the prefix only on the first item', () => {
+  it('keeps the windows in one item and the spend in another, with the prefix on the first', () => {
     const view = buildView({ ...base, usage: { ...usage, spend } }, compact, icon, now);
-    expect(view.items.map((item) => item.text)).toEqual(['$(sparkle) Claude Usage · 5h * 32% · 0h 7m', '7d * 4% · 6d 21h', 'Credits $7.29 / $800.00 * 1%']);
+    expect(view.items.map((item) => item.text)).toEqual(['$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h', 'Credits $7.29 / $800.00 * 1%']);
   });
 
   it('shows only the spend when the account has no windows', () => {
@@ -251,7 +251,7 @@ describe('buildView', () => {
 
   it('colors with custom thresholds', () => {
     const view = buildView({ ...base, usage }, { ...compact, thresholds: { warning: 20, critical: 30 } }, icon, now);
-    expect(view.items.map((item) => item.level)).toEqual(['critical', 'ok']);
+    expect(view.items.map((item) => item.level)).toEqual(['critical']);
   });
 
   it('hides the spend when showSpend is off', () => {
