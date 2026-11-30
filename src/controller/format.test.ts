@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { buildView, DEFAULT_THRESHOLDS, formatMoney, formatRemaining, formatResetTime, formatSummary, formatTooltip, formatWindow, levelFor, thresholdsFrom, worstLevel } from './format';
+import { buildView, DEFAULT_THRESHOLDS, formatMoney, formatRemaining, formatResetTime, formatSummary, formatTooltip, formatWindow, levelFor, spendLevel, StatusView, thresholdsFrom } from './format';
 import { setLanguage } from '../shared/l10n';
 
 const SPANISH = JSON.parse(readFileSync('l10n/bundle.l10n.es.json', 'utf8'));
@@ -8,6 +8,9 @@ const SPANISH = JSON.parse(readFileSync('l10n/bundle.l10n.es.json', 'utf8'));
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+
+/** The items as they read side by side in the status bar. */
+const text = (view: StatusView) => view.items.map((item) => item.text).join(' | ');
 
 describe('levelFor', () => {
   it('applies the 70 and 90 thresholds', () => {
@@ -22,7 +25,6 @@ describe('levelFor', () => {
     expect(levelFor(49, thresholds)).toBe('ok');
     expect(levelFor(50, thresholds)).toBe('warning');
     expect(levelFor(80, thresholds)).toBe('critical');
-    expect(worstLevel({ session: { percent: 60 } }, thresholds)).toBe('warning');
   });
 
   it('falls back to the defaults when the thresholds are not ordered', () => {
@@ -33,9 +35,11 @@ describe('levelFor', () => {
     expect(thresholdsFrom(70, 101)).toEqual(DEFAULT_THRESHOLDS);
   });
 
-  it('uses the worst available window', () => {
-    expect(worstLevel({ session: { percent: 10 }, weekly: { percent: 95 } })).toBe('critical');
-    expect(worstLevel({})).toBe('ok');
+  it('makes a reached spend limit critical whatever its percent', () => {
+    const spend = { used: 7.29, limit: 800, currency: 'USD', percent: 0.91, limitReached: false };
+    expect(spendLevel(spend)).toBe('ok');
+    expect(spendLevel({ ...spend, limitReached: true })).toBe('critical');
+    expect(spendLevel({ ...spend, percent: 60 }, { warning: 50, critical: 80 })).toBe('warning');
   });
 });
 
@@ -185,83 +189,88 @@ describe('buildView', () => {
   const spend = { used: 7.29, limit: 800, currency: 'USD', percent: 0.91, limitReached: false };
 
   it('renders the default view', () => {
-    expect(buildView({ ...base, usage }, compact, icon, now).text).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h');
+    expect(text(buildView({ ...base, usage }, compact, icon, now))).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h');
   });
 
   it('renders the extended view', () => {
-    expect(buildView({ ...base, usage }, extendedView, icon, now).text).toBe(
+    expect(text(buildView({ ...base, usage }, extendedView, icon, now))).toBe(
       '$(sparkle) Claude Usage · Session (5hr) * 32% · Resets in 0h 7m | Weekly (7 day) * 4% · Resets in 6d 21h',
     );
   });
 
   it('marks stale data with ~ and explains why', () => {
     const view = buildView({ ...base, usage, stale: true, error: { kind: 'rate-limited', message: 'Rate limited by the API' }, retryAt: now + 90_000 }, compact, icon, now);
-    expect(view.text).toContain('Claude Usage · ~5h');
+    expect(text(view)).toContain('Claude Usage · ~5h');
     expect(view.tooltip).toContain('Retrying in 2m');
   });
 
   it('shows the error reason and retry time without data', () => {
     const view = buildView({ ...base, error: { kind: 'no-credentials', message: 'Credentials not found' }, retryAt: now + 30_000 }, compact, icon, now);
-    expect(view.text).toBe('$(sparkle) Claude Usage: Sign in to Claude Code');
+    expect(text(view)).toBe('$(sparkle) Claude Usage: Sign in to Claude Code');
     expect(view.tooltip).toBe('Credentials not found  \nRetrying in 30s');
   });
 
-  it('uses the warning level of the worst window', () => {
-    expect(buildView({ ...base, usage: { session: { percent: 95 } } }, compact, icon, now).level).toBe('critical');
+  it('colors each window by its own level', () => {
+    const view = buildView({ ...base, usage: { session: { percent: 95 }, weekly: { percent: 4 } } }, compact, icon, now);
+    expect(view.items.map((item) => item.level)).toEqual(['critical', 'ok']);
+  });
+
+  it('puts the prefix only on the first item', () => {
+    const view = buildView({ ...base, usage: { ...usage, spend } }, compact, icon, now);
+    expect(view.items.map((item) => item.text)).toEqual(['$(sparkle) Claude Usage · 5h * 32% · 0h 7m', '7d * 4% · 6d 21h', 'Credits $7.29 / $800.00 * 1%']);
   });
 
   it('shows only the spend when the account has no windows', () => {
     const view = buildView({ ...base, usage: { spend } }, compact, icon, now);
-    expect(view.text).toBe('$(sparkle) Claude Usage · Credits $7.29 / $800.00 * 1%');
+    expect(text(view)).toBe('$(sparkle) Claude Usage · Credits $7.29 / $800.00 * 1%');
     expect(view.tooltip).toBe('Monthly Credits  \n• $7.29 of $800.00  \n• $792.71 remaining · 0.9% used');
-    expect(view.level).toBe('ok');
+    expect(view.items[0].level).toBe('ok');
   });
 
   it('uses full wording for the spend in the extended view', () => {
-    expect(buildView({ ...base, usage: { spend } }, extendedView, icon, now).text).toBe(
+    expect(text(buildView({ ...base, usage: { spend } }, extendedView, icon, now))).toBe(
       '$(sparkle) Claude Usage · Monthly Credits $7.29 of $800.00 * 1%',
     );
   });
 
   it('appends the spend after the windows', () => {
-    const text = buildView({ ...base, usage: { ...usage, spend } }, compact, icon, now).text;
-    expect(text).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h | Credits $7.29 / $800.00 * 1%');
+    expect(text(buildView({ ...base, usage: { ...usage, spend } }, compact, icon, now))).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h | Credits $7.29 / $800.00 * 1%');
   });
 
   it('shows only the selected window', () => {
-    expect(buildView({ ...base, usage }, { ...compact, windows: 'session' }, icon, now).text).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m');
-    expect(buildView({ ...base, usage }, { ...compact, windows: 'weekly' }, icon, now).text).toBe('$(sparkle) Claude Usage · 7d * 4% · 6d 21h');
+    expect(text(buildView({ ...base, usage }, { ...compact, windows: 'session' }, icon, now))).toBe('$(sparkle) Claude Usage · 5h * 32% · 0h 7m');
+    expect(text(buildView({ ...base, usage }, { ...compact, windows: 'weekly' }, icon, now))).toBe('$(sparkle) Claude Usage · 7d * 4% · 6d 21h');
   });
 
   it('ignores hidden windows for the warning level and the hover', () => {
     const high = { session: { percent: 95, resetsAt: new Date(now + 7 * MIN) }, weekly: { percent: 4, resetsAt: new Date(now + DAY) } };
     const view = buildView({ ...base, usage: high }, { ...compact, windows: 'weekly' }, icon, now);
-    expect(view.level).toBe('ok');
+    expect(view.items.map((item) => item.level)).toEqual(['ok']);
     expect(view.tooltip).not.toContain('Session');
   });
 
   it('colors with custom thresholds', () => {
     const view = buildView({ ...base, usage }, { ...compact, thresholds: { warning: 20, critical: 30 } }, icon, now);
-    expect(view.level).toBe('critical');
+    expect(view.items.map((item) => item.level)).toEqual(['critical', 'ok']);
   });
 
   it('hides the spend when showSpend is off', () => {
     const view = buildView({ ...base, usage: { ...usage, spend } }, { ...compact, showSpend: false }, icon, now);
-    expect(view.text).not.toContain('Credits');
+    expect(text(view)).not.toContain('Credits');
     expect(view.tooltip).not.toContain('Monthly Credits');
   });
 
   it('does not look like an error when only the spend exists and it is hidden', () => {
     const view = buildView({ ...base, usage: { spend } }, { ...compact, showSpend: false }, icon, now);
-    expect(view.text).toBe('$(sparkle) Claude Usage · spend hidden');
+    expect(text(view)).toBe('$(sparkle) Claude Usage · spend hidden');
   });
 
   it('warns from 70 % of the monthly limit and flags a reached limit', () => {
     const high = { ...spend, used: 600, percent: 75 };
-    expect(buildView({ ...base, usage: { spend: high } }, compact, icon, now).level).toBe('warning');
+    expect(buildView({ ...base, usage: { spend: high } }, compact, icon, now).items[0].level).toBe('warning');
     const reached = buildView({ ...base, usage: { spend: { ...spend, limitReached: true } } }, compact, icon, now);
-    expect(reached.level).toBe('critical');
-    expect(reached.text).toContain('· limit reached');
+    expect(reached.items[0].level).toBe('critical');
+    expect(text(reached)).toContain('· limit reached');
   });
 });
 
@@ -336,10 +345,10 @@ describe('in Spanish', () => {
   afterEach(() => setLanguage('en', undefined));
 
   it('renders the extended view, keeping the compact abbreviations', () => {
-    expect(buildView({ stale: false, loading: false, usage }, options, () => '*', now).text).toBe(
+    expect(text(buildView({ stale: false, loading: false, usage }, options, () => '*', now))).toBe(
       '$(sparkle) Claude Usage · Sesión (5 h) * 32% · Se restablece en 0h 7m | Semanal (7 días) * 4% · Se restablece en 6d 21h',
     );
-    expect(buildView({ stale: false, loading: false, usage }, { ...options, extended: false }, () => '*', now).text).toBe(
+    expect(text(buildView({ stale: false, loading: false, usage }, { ...options, extended: false }, () => '*', now))).toBe(
       '$(sparkle) Claude Usage · 5h * 32% · 0h 7m | 7d * 4% · 6d 21h',
     );
   });
@@ -359,8 +368,8 @@ describe('in Spanish', () => {
 
   it('explains errors', () => {
     const view = buildView({ stale: false, loading: false, error: { kind: 'offline', message: 'x' }, retryAt: now + 30_000 }, options, () => '*', now);
-    expect(view.text).toBe('$(sparkle) Claude Usage: Sin conexión');
+    expect(text(view)).toBe('$(sparkle) Claude Usage: Sin conexión');
     expect(view.tooltip).toContain('Reintentando en 30s');
-    expect(buildView({ stale: false, loading: true }, options, () => '*', now).text).toBe('$(sparkle) Claude Usage: cargando…');
+    expect(text(buildView({ stale: false, loading: true }, options, () => '*', now))).toBe('$(sparkle) Claude Usage: cargando…');
   });
 });
