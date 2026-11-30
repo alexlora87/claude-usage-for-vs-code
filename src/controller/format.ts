@@ -154,7 +154,7 @@ function errorText(kind: UsageErrorKind): string {
   return texts[kind];
 }
 
-/** One status bar item: VS Code caps each item's width, so every window gets its own. */
+/** One status bar item: VS Code caps each item's width, so the spend gets its own beside the windows. */
 export interface StatusItem {
   text: string;
   level: Level;
@@ -221,17 +221,16 @@ export function buildView(state: ViewState, options: ViewOptions, icon: (percent
   const { thresholds } = options;
   const items: StatusItem[] = [];
   const resetsPrefix = extended ? `${t('Resets in')} ` : '';
+  const windows: string[] = [];
   if (session) {
-    items.push({
-      text: formatWindow(session, { label: extended ? t('Session (5hr)') : '5h', icon: icon(session.percent), resetsPrefix, longWindow: false }, now),
-      level: levelFor(session.percent, thresholds),
-    });
+    windows.push(formatWindow(session, { label: extended ? t('Session (5hr)') : '5h', icon: icon(session.percent), resetsPrefix, longWindow: false }, now));
   }
   if (weekly) {
-    items.push({
-      text: formatWindow(weekly, { label: extended ? t('Weekly (7 day)') : '7d', icon: icon(weekly.percent), resetsPrefix, longWindow: true }, now),
-      level: levelFor(weekly.percent, thresholds),
-    });
+    windows.push(formatWindow(weekly, { label: extended ? t('Weekly (7 day)') : '7d', icon: icon(weekly.percent), resetsPrefix, longWindow: true }, now));
+  }
+  if (windows.length) {
+    const percents = [session, weekly].flatMap((w) => (w ? [w.percent] : []));
+    items.push({ text: windows.join(' | '), level: levelFor(Math.max(...percents), thresholds) });
   }
   if (spend) {
     items.push({ text: formatSpend(spend, extended, icon(spend.percent)), level: spendLevel(spend, thresholds) });

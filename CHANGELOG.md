@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.2
+
+### Changed
+
+- The session and the weekly window are back together in one status bar item, separated by `|`. Only the monthly spend, when there is one, gets an item of its own. The windows take the yellow or red of the worst of them.
+
 ## 1.7.1
 
 ### Fixed
