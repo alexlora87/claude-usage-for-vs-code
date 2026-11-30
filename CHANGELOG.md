@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.1
+
+### Fixed
+
+- The status bar no longer cuts off the end of the text in the extended view: the session, the weekly window and the monthly spend now each get their own item, since VS Code caps the width of each one. Each item takes the yellow or red of its own window, instead of all of them taking the worst one.
+
 ## 1.7.0
 
 ### Changed
