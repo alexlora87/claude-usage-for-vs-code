@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.7.3
+
+### Fixed
+
+- Switching between Claude accounts on the same computer (with `/login`) no longer mixes their readings: the history, the cached usage, the mute and the notifications are kept per account, and the status bar and **Show History** follow the account signed in now. The history recorded before this version stays with the account signed in when you update.
+
 ## 1.7.2
 
 ### Changed
