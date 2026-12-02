@@ -20,6 +20,10 @@ export function configDir(): string {
   return process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
 }
 
+export function credentialsFile(): string {
+  return join(configDir(), '.credentials.json');
+}
+
 export function extractCredentials(raw: string): Credentials | undefined {
   try {
     const oauth = JSON.parse(raw)?.claudeAiOauth;
@@ -34,7 +38,7 @@ export function extractCredentials(raw: string): Credentials | undefined {
 
 async function fromFile(): Promise<Credentials | undefined> {
   try {
-    return extractCredentials(await readFile(join(configDir(), '.credentials.json'), 'utf8'));
+    return extractCredentials(await readFile(credentialsFile(), 'utf8'));
   } catch {
     return undefined;
   }
