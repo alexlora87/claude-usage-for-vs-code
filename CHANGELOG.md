@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.7.4
+
+### Added
+
+- **Show History** shows the email of the account the readings are from.
+
+### Fixed
+
+- Switching accounts with `/login` no longer stores a reading under the wrong account while Claude Code is still writing the new one.
+
 ## 1.7.3
 
 ### Fixed
