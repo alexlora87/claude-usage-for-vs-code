@@ -1,8 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Usage } from '../shared/types';
-import { accountId } from './shared_cache';
 
 const MINUTE = 60_000;
 /** Samples closer than this to the previous one are skipped. */
@@ -70,8 +69,24 @@ export function appendSample(samples: Sample[], usage: Usage, t: number): Sample
 }
 
 /** One history file per account, next to the shared cache. */
-export function historyFile(storageDir: string, configDir: string): string {
-  return join(storageDir, `history-${accountId(configDir)}.json`);
+export function historyFile(storageDir: string, account: string): string {
+  return join(storageDir, `history-${account}.json`);
+}
+
+/**
+ * Hands the history kept per config directory, before accounts were told apart, to the account
+ * signed in now, unless it already has one. Once moved, no other account gets it.
+ */
+export function adoptLegacyHistory(storageDir: string, legacyAccount: string, account: string): void {
+  const target = historyFile(storageDir, account);
+  if (account === legacyAccount || existsSync(target)) {
+    return;
+  }
+  try {
+    renameSync(historyFile(storageDir, legacyAccount), target);
+  } catch {
+    // Nothing to move, or another window already moved it.
+  }
 }
 
 /** Usage readings kept locally for the projection and the history panel. */

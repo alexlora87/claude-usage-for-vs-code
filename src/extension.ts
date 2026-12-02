@@ -13,8 +13,9 @@ import { openSettings, showMenu, toggleExtendedView } from './controller/menu';
 import { StatusBar } from './controller/status_bar';
 import { configDir, readAccessToken } from './engine/credentials';
 import { UsageScheduler } from './engine/scheduler';
-import { History, historyFile } from './engine/history';
-import { accountId, cacheFile, SharedCache } from './engine/shared_cache';
+import { ActiveAccount, configDirId, globalConfigFile } from './engine/account';
+import { adoptLegacyHistory, History, historyFile } from './engine/history';
+import { cacheFile, SharedCache } from './engine/shared_cache';
 import { fetchUsage } from './engine/usage_api';
 import { dateLocale, setLanguage } from './shared/l10n';
 import { Usage } from './shared/types';
@@ -104,13 +105,30 @@ export function activate(context: vscode.ExtensionContext): void {
   // VS Code reloads the window when the display language changes, so reading it once is enough.
   setLanguage(vscode.env.language, vscode.l10n.bundle);
   const storageDir = context.globalStorageUri.fsPath;
-  const account = accountId(configDir());
   pruneMarkers(storageDir, Date.now());
-  const mutePath = muteFile(storageDir, account);
+  const legacyAccount = configDirId(configDir());
+  const activeAccount = new ActiveAccount(globalConfigFile(), legacyAccount);
+  // Everything kept on disk is per account, so switching accounts in Claude Code shows only the data of the new one.
+  let account = '';
+  let mutePath = '';
+  let cache: SharedCache;
+  let history: History;
+  /** Returns whether the signed-in account changed. Called only between requests, so a reading is never stored for the wrong account. */
+  const followAccount = (): boolean => {
+    const id = activeAccount.current();
+    if (id === account) {
+      return false;
+    }
+    account = id;
+    adoptLegacyHistory(storageDir, legacyAccount, id);
+    mutePath = muteFile(storageDir, id);
+    cache = new SharedCache(cacheFile(storageDir, id));
+    history = new History(historyFile(storageDir, id));
+    return true;
+  };
+  followAccount();
   const mutedUntil = () => (notificationsEnabled() ? readMutedUntil(mutePath, Date.now()) : undefined);
   const statusBar = new StatusBar(mutedUntil);
-  const cache = new SharedCache(cacheFile(context.globalStorageUri.fsPath, configDir()));
-  const history = new History(historyFile(context.globalStorageUri.fsPath, configDir()));
   const historyView = new HistoryView(() => history.read());
   const scheduler = new UsageScheduler({
     readCache: () => cache.read(),
@@ -133,6 +151,11 @@ export function activate(context: vscode.ExtensionContext): void {
     }
     busy = true;
     try {
+      if (followAccount()) {
+        recordedAt = undefined;
+        forecasts = {};
+        historyView.refresh();
+      }
       const state = await scheduler.tick(force);
       // Once per new reading: the history file is read and parsed in full.
       if (state.usage && state.fetchedAt !== undefined && !state.stale && state.fetchedAt !== recordedAt) {

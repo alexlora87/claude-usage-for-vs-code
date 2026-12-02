@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { appendSample, History, historyFile, MIN_GAP_MS, RETENTION_MS, reviveSamples } from './history';
+import { adoptLegacyHistory, appendSample, History, historyFile, MIN_GAP_MS, RETENTION_MS, reviveSamples } from './history';
 
 const usage = {
   session: { percent: 10, resetsAt: new Date(5_000_000) },
@@ -61,29 +61,47 @@ describe('History', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('persists samples between instances', () => {
-    const path = historyFile(dir, '/home/a/.claude');
+    const path = historyFile(dir, 'a');
     new History(path).record(usage, 1000);
     new History(path).record(usage, 1000 + MIN_GAP_MS);
     expect(new History(path).read().map((s) => s.t)).toEqual([1000, 1000 + MIN_GAP_MS]);
   });
 
   it('uses a different file per account', () => {
-    expect(historyFile(dir, '/a')).not.toBe(historyFile(dir, '/b'));
+    expect(historyFile(dir, 'a')).not.toBe(historyFile(dir, 'b'));
   });
 
   it('does not write when the file exists but cannot be read', () => {
-    const path = historyFile(dir, '/a');
+    const path = historyFile(dir, 'a');
     mkdirSync(path);
     expect(new History(path).record(usage, 1000)).toEqual([]);
     expect(readdirSync(dir)).toEqual([path.slice(dir.length + 1)]);
   });
 
   it('reads an empty history when the file is missing or corrupted', () => {
-    const path = historyFile(dir, '/a');
+    const path = historyFile(dir, 'a');
     expect(new History(path).read()).toEqual([]);
     writeFileSync(path, '{not json');
     expect(new History(path).read()).toEqual([]);
     new History(path).record(usage, 1);
     expect(new History(path).read()).toHaveLength(1);
+  });
+
+  it('hands the legacy history to the first account signed in only', () => {
+    new History(historyFile(dir, 'legacy')).record(usage, 1000);
+    adoptLegacyHistory(dir, 'legacy', 'a');
+    adoptLegacyHistory(dir, 'legacy', 'b');
+    expect(new History(historyFile(dir, 'a')).read()).toHaveLength(1);
+    expect(existsSync(historyFile(dir, 'b'))).toBe(false);
+    expect(existsSync(historyFile(dir, 'legacy'))).toBe(false);
+  });
+
+  it('does not overwrite the history an account already has', () => {
+    new History(historyFile(dir, 'legacy')).record(usage, 1000);
+    new History(historyFile(dir, 'a')).record(usage, 1000 + MIN_GAP_MS);
+    new History(historyFile(dir, 'a')).record(usage, 1000 + 2 * MIN_GAP_MS);
+    adoptLegacyHistory(dir, 'legacy', 'a');
+    expect(new History(historyFile(dir, 'a')).read()).toHaveLength(2);
+    expect(existsSync(historyFile(dir, 'legacy'))).toBe(true);
   });
 });
