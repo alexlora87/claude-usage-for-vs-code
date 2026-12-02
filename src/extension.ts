@@ -111,12 +111,14 @@ export function activate(context: vscode.ExtensionContext): void {
   const activeAccount = new ActiveAccount(configFile, legacyAccount);
   // Everything kept on disk is per account, so switching accounts in Claude Code shows only the data of the new one.
   let account = '';
+  let accountEmail: string | undefined;
   let mutePath = '';
   let cache: SharedCache;
   let history: History;
   /** Returns whether the signed-in account changed. Called only between requests, so a reading is never stored for the wrong account. */
   const followAccount = (): boolean => {
-    const id = activeAccount.current();
+    const { id, email } = activeAccount.current();
+    accountEmail = email;
     if (id === account) {
       return false;
     }
@@ -130,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
   followAccount();
   const mutedUntil = () => (notificationsEnabled() ? readMutedUntil(mutePath, Date.now()) : undefined);
   const statusBar = new StatusBar(mutedUntil);
-  const historyView = new HistoryView(() => history.read());
+  const historyView = new HistoryView(() => history.read(), () => accountEmail);
   const scheduler = new UsageScheduler({
     readCache: () => cache.read(),
     writeCache: (patch) => cache.write(patch),

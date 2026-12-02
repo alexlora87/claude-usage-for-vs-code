@@ -17,11 +17,21 @@ export function globalConfigFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json');
 }
 
-/** Short stable id of the signed-in account and organization, read from Claude Code's global config; undefined when there is none. */
-export function readAccountId(file: string): string | undefined {
+export interface Account {
+  /** Short stable id of the account and organization, used in file names. */
+  id: string;
+  /** Shown so the person can tell which account the data is from. */
+  email?: string;
+}
+
+/** The account signed in to Claude Code, read from its global config; undefined when there is none. */
+export function readAccount(file: string): Account | undefined {
   try {
-    const { accountUuid, organizationUuid } = JSON.parse(readFileSync(file, 'utf8'))?.oauthAccount ?? {};
-    return typeof accountUuid === 'string' && accountUuid ? hash(`${accountUuid}:${organizationUuid ?? ''}`) : undefined;
+    const { accountUuid, organizationUuid, emailAddress } = JSON.parse(readFileSync(file, 'utf8'))?.oauthAccount ?? {};
+    if (typeof accountUuid !== 'string' || !accountUuid) {
+      return undefined;
+    }
+    return { id: hash(`${accountUuid}:${organizationUuid ?? ''}`), email: typeof emailAddress === 'string' && emailAddress ? emailAddress : undefined };
   } catch {
     return undefined;
   }
@@ -47,19 +57,19 @@ export function loginInProgress(credentialsFile: string, configFile: string, now
 /** Follows the account signed in to Claude Code, which `/login` can change while VS Code is open. */
 export class ActiveAccount {
   private stamp?: string;
-  private id?: string;
+  private account?: Account;
 
   constructor(
     private readonly file: string,
     /** Id used until an account is seen signed in. */
-    private readonly fallback: string,
+    private readonly fallbackId: string,
   ) {}
 
   /**
    * The file is parsed again only when it changes. While it names no account, the last one is kept:
    * `/login` signs the previous account out before it writes the new one.
    */
-  current(): string {
+  current(): Account {
     let stamp: string;
     try {
       const stats = statSync(this.file);
@@ -69,8 +79,8 @@ export class ActiveAccount {
     }
     if (stamp !== this.stamp) {
       this.stamp = stamp;
-      this.id = readAccountId(this.file) ?? this.id;
+      this.account = readAccount(this.file) ?? this.account;
     }
-    return this.id ?? this.fallback;
+    return this.account ?? { id: this.fallbackId };
   }
 }

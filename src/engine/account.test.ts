@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ActiveAccount, configDirId, globalConfigFile, loginInProgress, readAccountId } from './account';
+import { ActiveAccount, configDirId, globalConfigFile, loginInProgress, readAccount } from './account';
 
-const signedIn = (accountUuid: string, organizationUuid = 'org-1') => JSON.stringify({ oauthAccount: { accountUuid, organizationUuid, }, projects: {} });
+const signedIn = (accountUuid: string, organizationUuid = 'org-1') => JSON.stringify({ oauthAccount: { accountUuid, organizationUuid, emailAddress: `${accountUuid}@example.com` }, projects: {} });
 
 let dir: string;
 let file: string;
@@ -21,24 +21,31 @@ describe('globalConfigFile', () => {
   });
 });
 
-describe('readAccountId', () => {
+describe('readAccount', () => {
   it('tells accounts and organizations apart', () => {
     writeFileSync(file, signedIn('a'));
-    const a = readAccountId(file);
+    const a = readAccount(file)?.id;
     writeFileSync(file, signedIn('b'));
-    const b = readAccountId(file);
+    const b = readAccount(file)?.id;
     writeFileSync(file, signedIn('a', 'org-2'));
-    const otherOrg = readAccountId(file);
+    const otherOrg = readAccount(file)?.id;
     expect(a).toMatch(/^[0-9a-f]{12}$/);
     expect(new Set([a, b, otherOrg]).size).toBe(3);
   });
 
+  it('keeps the email to show, when there is one', () => {
+    writeFileSync(file, signedIn('a'));
+    expect(readAccount(file)?.email).toBe('a@example.com');
+    writeFileSync(file, JSON.stringify({ oauthAccount: { accountUuid: 'a' } }));
+    expect(readAccount(file)).toEqual({ id: expect.any(String), email: undefined });
+  });
+
   it('is undefined when no account is signed in or the file cannot be parsed', () => {
-    expect(readAccountId(file)).toBeUndefined();
+    expect(readAccount(file)).toBeUndefined();
     writeFileSync(file, JSON.stringify({ projects: {} }));
-    expect(readAccountId(file)).toBeUndefined();
+    expect(readAccount(file)).toBeUndefined();
     writeFileSync(file, '{"oauthAcc');
-    expect(readAccountId(file)).toBeUndefined();
+    expect(readAccount(file)).toBeUndefined();
   });
 });
 
@@ -52,11 +59,11 @@ describe('ActiveAccount', () => {
     writeFileSync(file, signedIn('b'));
     touch(2_000_000_000);
     expect(account.current()).not.toEqual(a);
-    expect(account.current()).toEqual(readAccountId(file));
+    expect(account.current()).toEqual(readAccount(file));
   });
 
   it('uses the fallback until an account is signed in', () => {
-    expect(new ActiveAccount(file, 'fallback').current()).toEqual('fallback');
+    expect(new ActiveAccount(file, 'fallback').current()).toEqual({ id: 'fallback' });
   });
 
   it('keeps the last account while /login has signed it out', () => {
