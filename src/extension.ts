@@ -11,9 +11,9 @@ import { exportFileName, forExport, toCsv, toJson } from './controller/history_e
 import { HistoryView } from './controller/history_view';
 import { openSettings, showMenu, toggleExtendedView } from './controller/menu';
 import { StatusBar } from './controller/status_bar';
-import { configDir, readAccessToken } from './engine/credentials';
+import { configDir, credentialsFile, readAccessToken } from './engine/credentials';
 import { UsageScheduler } from './engine/scheduler';
-import { ActiveAccount, configDirId, globalConfigFile } from './engine/account';
+import { ActiveAccount, configDirId, globalConfigFile, loginInProgress } from './engine/account';
 import { adoptLegacyHistory, History, historyFile } from './engine/history';
 import { cacheFile, SharedCache } from './engine/shared_cache';
 import { fetchUsage } from './engine/usage_api';
@@ -107,15 +107,18 @@ export function activate(context: vscode.ExtensionContext): void {
   const storageDir = context.globalStorageUri.fsPath;
   pruneMarkers(storageDir, Date.now());
   const legacyAccount = configDirId(configDir());
-  const activeAccount = new ActiveAccount(globalConfigFile(), legacyAccount);
+  const configFile = globalConfigFile();
+  const activeAccount = new ActiveAccount(configFile, legacyAccount);
   // Everything kept on disk is per account, so switching accounts in Claude Code shows only the data of the new one.
   let account = '';
+  let accountEmail: string | undefined;
   let mutePath = '';
   let cache: SharedCache;
   let history: History;
   /** Returns whether the signed-in account changed. Called only between requests, so a reading is never stored for the wrong account. */
   const followAccount = (): boolean => {
-    const id = activeAccount.current();
+    const { id, email } = activeAccount.current();
+    accountEmail = email;
     if (id === account) {
       return false;
     }
@@ -129,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
   followAccount();
   const mutedUntil = () => (notificationsEnabled() ? readMutedUntil(mutePath, Date.now()) : undefined);
   const statusBar = new StatusBar(mutedUntil);
-  const historyView = new HistoryView(() => history.read());
+  const historyView = new HistoryView(() => history.read(), () => accountEmail);
   const scheduler = new UsageScheduler({
     readCache: () => cache.read(),
     writeCache: (patch) => cache.write(patch),
@@ -147,6 +150,10 @@ export function activate(context: vscode.ExtensionContext): void {
     if (busy) {
       // A manual refresh must not be lost: it runs as soon as the current request ends.
       forcedWhileBusy ||= force;
+      return;
+    }
+    // The next poll, a few seconds later, finds the new account written too.
+    if (loginInProgress(credentialsFile(), configFile, Date.now())) {
       return;
     }
     busy = true;

@@ -5,7 +5,7 @@ import { ChartSize, escapeHtml, renderPanels, SeriesKey } from './history_charts
 
 export type { SeriesKey } from './history_charts';
 
-export function renderHistoryHtml(samples: Sample[], now: number, nonce: string, allowed: SeriesKey[] = ['session', 'weekly', 'spend'], size: ChartSize = 'medium', weeklyCycle = 0): string {
+export function renderHistoryHtml(samples: Sample[], now: number, nonce: string, allowed: SeriesKey[] = ['session', 'weekly', 'spend'], size: ChartSize = 'medium', weeklyCycle = 0, account?: string): string {
   const panels = renderPanels(samples, now, allowed, size, weeklyCycle);
   const body = panels || `<p>${escapeHtml(t('No history yet. It fills up as the extension reads your usage.'))}</p>`;
   const title = escapeHtml(t('Claude Usage History'));
@@ -19,7 +19,9 @@ export function renderHistoryHtml(samples: Sample[], now: number, nonce: string,
 <title>${title}</title>
 <style nonce="${nonce}">
 body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); padding: 16px; }
-h1 { font-size: 1.3em; font-weight: 600; margin: 0 0 4px; }
+h1 { font-size: 1.3em; font-weight: 600; margin: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; max-width: 900px; margin: 0 0 4px; }
+.account { color: var(--vscode-descriptionForeground); }
 h2 { font-size: 1.05em; font-weight: 600; margin: 0; }
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; max-width: 900px; margin: 24px 0 2px; }
 .sub { color: var(--vscode-descriptionForeground); margin: 0 0 8px; }
@@ -59,7 +61,7 @@ circle:hover { fill: currentColor; }
 </style>
 </head>
 <body>
-<h1>${title}</h1>
+<div class="top"><h1>${title}</h1>${account ? `<span class="account">${escapeHtml(account)}</span>` : ''}</div>
 <p class="sub">${escapeHtml(t('Stored only on this computer.'))}</p>
 ${body}
 <script nonce="${nonce}">

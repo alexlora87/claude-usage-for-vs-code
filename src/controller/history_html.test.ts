@@ -27,6 +27,11 @@ describe('renderHistoryHtml', () => {
     expect(html).not.toContain('Sessions (5hr)');
   });
 
+  it('names the account the readings are from, escaped', () => {
+    expect(renderHistoryHtml([], now, 'abc', undefined, 'medium', 0, 'a<b@example.com')).toContain('<span class="account">a&#60;b@example.com</span>');
+    expect(renderHistoryHtml([], now, 'abc')).not.toContain('class="account"');
+  });
+
   it('labels each day once across a daylight saving change', () => {
     const zone = process.env.TZ;
     process.env.TZ = 'Europe/Madrid';

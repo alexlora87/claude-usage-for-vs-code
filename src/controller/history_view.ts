@@ -11,7 +11,10 @@ export class HistoryView implements vscode.Disposable {
   /** The reset time of the weekly cycle on show; 0 is the newest one. */
   private weeklyCycle = 0;
 
-  constructor(private readonly readSamples: () => Sample[]) {}
+  constructor(
+    private readonly readSamples: () => Sample[],
+    private readonly readAccountEmail: () => string | undefined,
+  ) {}
 
   show(): void {
     if (this.panel) {
@@ -60,7 +63,7 @@ export class HistoryView implements vscode.Disposable {
       if (showSpend) {
         allowed.push('spend');
       }
-      this.panel.webview.html = renderHistoryHtml(this.readSamples(), Date.now(), randomBytes(16).toString('base64'), allowed, readChartSize(), this.weeklyCycle);
+      this.panel.webview.html = renderHistoryHtml(this.readSamples(), Date.now(), randomBytes(16).toString('base64'), allowed, readChartSize(), this.weeklyCycle, this.readAccountEmail());
     }
   }
 
